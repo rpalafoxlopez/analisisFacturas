@@ -113,15 +113,9 @@ return [
         ],
 
         'mongodb' => [
-            'driver' => 'mongodb',
-            'host' => env('MONGODB_HOST', 'mongodb.dfsoft.mx'),
-            'port' => env('MONGODB_PORT', 27017),
-            'database' => env('MONGODB_DATABASE', 'homestead'),
-            'username' => env('MONGODB_USERNAME', 'homestead'),
-            'password' => env('MONGODB_PASSWORD', 'secret'),
-            'options' => [
-                'database' => env('MONGODB_AUTHENTICATION_DATABASE', 'admin'),
-            ],
+            'driver'   => 'mongodb',
+            'dsn'      => env('MONGODB_DSN'),
+            'database' => env('MONGODB_DATABASE', 'admin'),
         ],
 
     ],

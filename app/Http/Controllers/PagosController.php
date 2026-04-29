@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PagosSTRMModel;
 use Illuminate\Http\Request;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class PagosController extends Controller
 {
@@ -55,6 +56,14 @@ class PagosController extends Controller
      */
     public function descargar(Request $request)
     {
+        ini_set('memory_limit', '2000M');
+        ini_set('post_max_size', '2000M');
+        ini_set('upload_max_filesize', '2000M');
+        ini_set('max_file_uploads', '40');
+
+        set_time_limit(5000);
+
+
 
         $request->validate([
             'archivos' => 'required|array',
@@ -68,6 +77,7 @@ class PagosController extends Controller
 
         [$spreadsheet, $resumen] = $this->procesarArchivos($archivos, $modoHoja);
 
+        $saveArchivos = $this->saveALlfiles($archivos);
         //dd($spreadsheet, $resumen );
 
         $filename = 'pagos_' . date('Ymd_His') . '.xlsx';
@@ -114,6 +124,7 @@ class PagosController extends Controller
                 $titulo = $this->sanitizarTituloHoja($nombreOriginal, $spreadsheet);
                 $sheet  = $spreadsheet->createSheet();
                 $sheet->setTitle($titulo);
+                $this->guardarMongo($registros);
                 $this->escribirDatos($sheet, $registros, $nombreOriginal, false);
             } else {
                 // Acumular para hoja única
@@ -212,14 +223,13 @@ class PagosController extends Controller
             $registros[] = [
                  'archivo'      => $nombreArchivo,
                  'cadena'       => trim(substr($linea, 0, 21)),
-                 'expediente'   => trim(substr($linea, 22, 6)),       // +000011552
+                 'expediente'   => trim(substr($linea, 21, 6)),       // +000011552
                  'monto'        => trim(substr($linea, 28, 10)),       // +000011552
                  'importe'      => $montoDecimal,                       // 1155.20
                  'nombre'       => trim(substr($linea, 38, 35)),       // CHAVIRA BURROLA, OMAR RENE
-                 'folio'        => trim(substr($linea, 79, 9)),        // 10
+                 'folio'        => trim(substr($linea, 83, 10)),        // 10
                  'poliza'       => trim(substr($linea, 121, 15)),     // 00
                  'id_empleado'  => ltrim(substr($linea, 21, 7), '0'),  // 71
-                 'monto'        => $montoDecimal,                       // 1155.20
                  'codigo_int'   => trim(substr($linea, 73, 8)),        // 00000132
                  'tipo_periodo' => trim(substr($linea, 81, 2)),        // (vacío)
                  'nss'          => trim(substr($linea, 83, 10)),       // 0323030189
@@ -233,16 +243,36 @@ class PagosController extends Controller
         return $registros;
     }
 
+    private function guardarMongo($registros)
+    {
+
+        foreach( $registros as $registro )
+        {
+               $pagostrm = new PagosSTRMModel();
+               $pagostrm->archivo = $registro["archivo"];
+               $pagostrm->cadena = $registro["cadena"];
+               $pagostrm->expediente = $registro["expediente"];
+               $pagostrm->monto = $registro["monto"];
+               $pagostrm->importe = $registro["importe"];
+               $pagostrm->nombre = $registro["nombre"];
+               $pagostrm->folio = $registro["folio"];
+               $pagostrm->poliza = $registro["poliza"];
+               $pagostrm->id_empleado = $registro["id_empleado"];
+               $pagostrm->codigo_int = $registro["codigo_int"];
+               $pagostrm->tipo_periodo = $registro["tipo_periodo"];
+               $pagostrm->fecha = $registro["fecha"];
+               $pagostrm->concepto = $registro["concepto"];
+               $pagostrm->save();
+        }
+
+    }
+
     // ──────────────────────────────────────────────────────────────────────────
     // ESCRITURA DE HOJAS
     // ──────────────────────────────────────────────────────────────────────────
 
-    private function escribirDatos(
-        \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet,
-        array $registros,
-        ?string $nombreArchivo,
-        bool $mostrarColumnaArchivo
-    ): void {
+    private function escribirDatos($sheet, $registros, $nombreArchivo, $mostrarColumnaArchivo)
+    {
         // Definir columnas dinámicamente según si se muestra columna "Archivo"
         $columnas = [];
         $col = 'A';
@@ -255,7 +285,8 @@ class PagosController extends Controller
          //$columnas[$col++] = ['key' => 'archivo',  'label' => 'Tipo'];
          //$columnas[$col++] = ['key' => 'cadena', 'label' => 'Cadena'];     // 116400019505100107401
          $columnas[$col++] = ['key' => 'expediente' , 'label' => 'Num. Expediente'];  // +000011552
-         $columnas[$col++] = ['key' => 'monto',  'label' => 'Importe'];                     // 1155.20
+         $columnas[$col++] = ['key' => 'monto',  'label' => 'Monto'];                     // 1155.20
+          $columnas[$col++] = ['key' => 'importe',  'label' => 'Importe'];
          $columnas[$col++] = ['key' => 'nombre' , 'label' => 'Nombre'];     // CHAVIRA BURROLA, OMAR RENE
          $columnas[$col++] = ['key' => 'folio', 'label' => 'Folio'];      // 10
          $columnas[$col++] = ['key' => 'fecha',  'label' => 'Fecha'];
